@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HUJI Auto-OTP — Phone Setup Guide</title>
+    <link rel="stylesheet" href="onboarding.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">H</span>
+          <span class="brand-name">HUJI Auto-OTP</span>
+        </div>
+        <span class="topbar-meta">iPhone &amp; Android · 2-Minute Setup</span>
+      </header>
+
+      <main class="container">
+        <section class="intro">
+          <h1>Automatic HUJI Login Codes</h1>
+          <p>
+            Set up your phone once so that whenever HUJI sends you a 6-digit SMS verification code,
+            Chrome fills it in and signs you in automatically. Codes expire after 2 minutes and are
+            deleted immediately after use.
+          </p>
+        </section>
+
+        <!-- Step 1: Personal Connection Details -->
+        <section class="card" aria-labelledby="step1-heading">
+          <h2 id="step1-heading">1. Your Personal Connection Details</h2>
+          <p class="card-desc">
+            You will paste these two private values into your phone app in Step 2. Keep your
+            Authorization Header private — it links your phone to your Chrome browser.
+          </p>
+
+          <div class="copy-grid">
+            <div class="copy-item">
+              <div class="copy-label">1. Endpoint URL</div>
+              <div class="copy-row">
+                <code id="endpoint-otp-url">https://huji-otp-relay.personal-relay.workers.dev/api/otp</code>
+                <button
+                  type="button"
+                  class="btn btn-primary btn-copy"
+                  data-copy-target="endpoint-otp-url"
+                >
+                  Copy URL
+                </button>
+              </div>
+            </div>
+
+            <div class="copy-item">
+              <div class="copy-label">2. Authorization Header</div>
+              <div class="copy-row">
+                <code id="auth-header-value">Loading...</code>
+                <button
+                  type="button"
+                  class="btn btn-primary btn-copy"
+                  data-copy-target="auth-header-value"
+                >
+                  Copy Header
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 2: Phone Setup with iPhone / Android Switcher -->
+        <section class="card" aria-labelledby="step2-heading">
+          <div class="section-head">
+            <div>
+              <h2 id="step2-heading">2. Phone Setup — 2 Minutes</h2>
+              <p class="card-desc">Choose your phone type and follow the numbered steps.</p>
+            </div>
+
+            <div class="tab-switcher" role="tablist" aria-label="Choose your phone">
+              <button
+                type="button"
+                role="tab"
+                id="tab-iphone"
+                aria-selected="true"
+                aria-controls="panel-iphone"
+                class="tab-btn active"
+              >
+                iPhone (Apple Shortcuts)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-android"
+                aria-selected="false"
+                aria-controls="panel-android"
+                class="tab-btn"
+              >
+                Android (MacroDroid)
+              </button>
+            </div>
+          </div>
+
+          <!-- iPhone Panel -->
+          <div id="panel-iphone" role="tabpanel" aria-labelledby="tab-iphone" class="tab-panel">
+            <ol class="steps">
+              <li>
+                Open the built-in <strong>Shortcuts</strong> app &rarr; tap
+                <strong>Automation</strong> (bottom tab) &rarr; tap <strong>+</strong> &rarr;
+                choose <strong>Message</strong>.
+              </li>
+              <li>
+                Under <strong>Message Contains</strong>, enter
+                <code>Please use the following code:</code> (or set Sender to
+                <code>HUJI-OTP</code>), select <strong>Run Immediately</strong> (turn OFF
+                <em>Notify When Run</em>), and tap <strong>Next</strong> &rarr;
+                <strong>New Blank Automation</strong>.
+              </li>
+              <li>
+                Add action <strong>Text</strong> and tap the text box to insert
+                <strong>Shortcut Input</strong> (this is required so iOS sends plain text).
+              </li>
+              <li>
+                Add action <strong>Get Contents of URL</strong>: paste the
+                <strong>Endpoint URL</strong> from Step 1, tap the arrow to expand options, and set
+                <strong>Method</strong> to <code>POST</code>.
+              </li>
+              <li>
+                Under <strong>Headers</strong>, add key <code>Authorization</code> and paste the
+                <strong>Authorization Header</strong> from Step 1.
+              </li>
+              <li>
+                Under <strong>Request Body</strong>, select <strong>JSON</strong>, tap
+                <strong>Add new field &rarr; Text</strong>, set Key to <code>message</code>
+                (lowercase) and Value to the <strong>Text</strong> variable from step 3. Tap
+                <strong>Done</strong>.
+              </li>
+            </ol>
+          </div>
+
+          <!-- Android Panel -->
+          <div
+            id="panel-android"
+            role="tabpanel"
+            aria-labelledby="tab-android"
+            class="tab-panel"
+            hidden
+          >
+            <ol class="steps">
+              <li>
+                Install <strong>MacroDroid</strong> (free on Google Play) and tap
+                <strong>Add Macro</strong>.
+              </li>
+              <li>
+                <strong>Triggers (+):</strong> Select
+                <strong>Call/SMS &rarr; SMS Received</strong> &rarr; choose Sender
+                <code>HUJI-OTP</code> (or Content contains <code>code:</code>).
+              </li>
+              <li>
+                <strong>Actions (+):</strong> Select
+                <strong>Web Interactions &rarr; HTTP Request</strong> &rarr; set Method to
+                <code>POST</code> and paste the <strong>Endpoint URL</strong> from Step 1.
+              </li>
+              <li>
+                In the <strong>Header Params</strong> tab, add key <code>Authorization</code> and
+                paste the <strong>Authorization Header</strong> from Step 1.
+              </li>
+              <li>
+                In the <strong>Content Body</strong> tab, set Content Type to
+                <code>application/json</code> and enter
+                <code>{"message": "{sms_message}"}</code>. Save and name the macro (e.g.,
+                <code>HUJI OTP</code>).
+              </li>
+            </ol>
+          </div>
+        </section>
+
+        <!-- Step 3: Test Connection -->
+        <section class="card" aria-labelledby="step3-heading">
+          <h2 id="step3-heading">3. Test Connection</h2>
+          <p class="card-desc">
+            Verify your phone setup before logging into Moodle. Click <strong>Test Connection</strong>
+            below, then send a quick test ping to <code id="endpoint-test-url">Loading...</code>
+            with your Authorization Header (or send <code>{"test": true}</code> to the Endpoint URL).
+          </p>
+
+          <div class="test-controls">
+            <button type="button" id="btn-start-test" class="btn btn-primary">
+              Test Connection
+            </button>
+            <button type="button" id="btn-copy-test-url" class="btn btn-secondary">
+              Copy Test URL
+            </button>
+          </div>
+
+          <div class="test-status" id="test-status" data-state="idle" role="status" aria-live="polite">
+            <span class="status-icon" id="test-status-icon" aria-hidden="true"></span>
+            <span id="test-status-text">Ready to verify your phone connection.</span>
+          </div>
+        </section>
+
+        <!-- Collapsed Advanced Section -->
+        <details class="advanced-card">
+          <summary>Advanced (Multi-device token sync / Custom Relay)</summary>
+          <div class="advanced-body">
+            <div class="field-group">
+              <label for="sync-token-input">
+                Sync Existing Bearer Token (use the same phone setup across multiple computers or Chrome profiles)
+              </label>
+              <div class="input-row">
+                <input
+                  type="text"
+                  id="sync-token-input"
+                  placeholder="Paste an existing token or Bearer <token> here"
+                  autocomplete="off"
+                />
+                <button type="button" id="btn-sync-token" class="btn btn-secondary">
+                  Save Token
+                </button>
+              </div>
+              <p class="field-hint" id="token-sync-status" role="status" aria-live="polite"></p>
+            </div>
+
+            <div class="advanced-divider"></div>
+
+            <div class="field-group">
+              <label for="relay-url-input">
+                Custom Relay Base URL (optional — leave default unless hosting your own Cloudflare Worker)
+              </label>
+              <div class="input-row">
+                <input
+                  type="url"
+                  id="relay-url-input"
+                  placeholder="https://huji-otp-relay.personal-relay.workers.dev"
+                  autocomplete="off"
+                />
+                <button type="button" id="btn-save-relay" class="btn btn-secondary">
+                  Save URL
+                </button>
+                <button type="button" id="btn-reset-relay" class="btn btn-ghost">
+                  Reset Default
+                </button>
+              </div>
+              <p class="field-hint" id="relay-save-status" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+        </details>
+      </main>
+    </div>
+
+    <script src="onboarding.js"></script>
+  </body>
+</html>

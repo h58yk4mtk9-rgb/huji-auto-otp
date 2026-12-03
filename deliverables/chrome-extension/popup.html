@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HUJI Auto-OTP</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="popup">
+      <header class="header">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">H</span>
+          <div>
+            <h1>HUJI Auto-OTP</h1>
+            <p class="subtitle">iPhone &amp; Android SMS Relay for HUJI SSO</p>
+          </div>
+        </div>
+      </header>
+
+      <section class="panel">
+        <div class="row">
+          <div>
+            <div class="label">Auto-Fill &amp; Sign-In</div>
+            <div class="hint" id="enabled-hint">Listening on *.huji.ac.il login pages</div>
+          </div>
+          <label class="switch" aria-label="Enable HUJI Auto-OTP">
+            <input type="checkbox" id="toggle-enabled" />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="row">
+          <div class="label">Phone Relay Status</div>
+          <div class="status" id="connection-status">Not Configured</div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="token-row">
+          <div class="label">Active Token</div>
+          <code class="token-preview" id="token-preview">Loading...</code>
+        </div>
+      </section>
+
+      <section class="actions">
+        <button type="button" id="btn-onboarding" class="btn btn-primary">
+          Open Setup Guide
+        </button>
+
+        <button type="button" id="btn-regen" class="btn btn-secondary">
+          Regenerate User Token
+        </button>
+
+        <div id="regen-confirm" class="confirm-box" hidden>
+          <p class="confirm-text">
+            Generating a new token invalidates your current phone automation header until updated.
+          </p>
+          <div class="confirm-actions">
+            <button type="button" id="btn-regen-confirm" class="btn btn-danger">
+              Confirm Regenerate
+            </button>
+            <button type="button" id="btn-regen-cancel" class="btn btn-ghost">
+              Cancel
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

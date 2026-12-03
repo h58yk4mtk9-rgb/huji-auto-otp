@@ -1,0 +1,6 @@
+{
+  "name": "HUJI Auto-OTP",
+  "description": "Chrome Extension (Manifest V3) and serverless iOS SMS relay that captures HUJI-OTP 2FA codes from iPhone Shortcuts and autofills HUJI SSO login pages.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
