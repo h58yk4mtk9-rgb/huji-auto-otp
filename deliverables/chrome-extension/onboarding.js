@@ -1,12 +1,24 @@
 /**
  * HUJI Auto-OTP — Onboarding Page Controller
+ *
+ * Replace SHORTCUT_ICLOUD_URL with your published Apple Shortcut iCloud share link
+ * so friends can install the "Forward HUJI OTP" shortcut in one tap.
  */
 
 const DEFAULT_RELAY_URL = 'https://huji-otp-relay.personal-relay.workers.dev';
+const SHORTCUT_ICLOUD_URL = 'https://www.icloud.com/shortcuts/REPLACE_WITH_YOUR_SHORTCUT_ID';
+
+const qrContainer = document.getElementById('qr-container');
+const qrModeHandoff = document.getElementById('qr-mode-handoff');
+const qrModeToken = document.getElementById('qr-mode-token');
+const qrCaption = document.getElementById('qr-caption');
+const shortcutLink = document.getElementById('shortcut-icloud-link');
+const btnCopyShortcutUrl = document.getElementById('btn-copy-shortcut-url');
 
 const endpointOtpUrl = document.getElementById('endpoint-otp-url');
 const endpointTestUrl = document.getElementById('endpoint-test-url');
 const authHeaderValue = document.getElementById('auth-header-value');
+const manualAuthHeader = document.getElementById('manual-auth-header');
 
 const tabIphone = document.getElementById('tab-iphone');
 const tabAndroid = document.getElementById('tab-android');
@@ -28,18 +40,59 @@ const btnSaveRelay = document.getElementById('btn-save-relay');
 const btnResetRelay = document.getElementById('btn-reset-relay');
 const relaySaveStatus = document.getElementById('relay-save-status');
 
+let currentRelayUrl = DEFAULT_RELAY_URL;
+let currentUserToken = '';
+let qrMode = 'handoff';
 let pollTimerId = null;
 let pollDeadline = 0;
 
+shortcutLink.href = SHORTCUT_ICLOUD_URL;
+
+function renderQr() {
+  if (!qrContainer || !currentUserToken) return;
+  const cleanUrl = (currentRelayUrl || DEFAULT_RELAY_URL).replace(/\/+$/, '');
+  const payload =
+    qrMode === 'handoff'
+      ? `${cleanUrl}/setup#token=${encodeURIComponent(currentUserToken)}`
+      : `Bearer ${currentUserToken}`;
+
+  if (typeof window.renderLocalQrCode === 'function') {
+    window.renderLocalQrCode(qrContainer, payload, 174);
+  }
+
+  qrCaption.textContent =
+    qrMode === 'handoff'
+      ? 'Opens your mobile handoff page (#token stays on your iPhone).'
+      : 'Encodes your raw Bearer token directly for manual paste.';
+}
+
+function selectQrMode(mode) {
+  qrMode = mode === 'token' ? 'token' : 'handoff';
+  const isHandoff = qrMode === 'handoff';
+
+  qrModeHandoff.classList.toggle('active', isHandoff);
+  qrModeHandoff.setAttribute('aria-selected', String(isHandoff));
+  qrModeToken.classList.toggle('active', !isHandoff);
+  qrModeToken.setAttribute('aria-selected', String(!isHandoff));
+  renderQr();
+}
+
 function renderEndpoints(relayUrl, userToken) {
   const cleanUrl = (relayUrl || DEFAULT_RELAY_URL).replace(/\/+$/, '');
+  currentRelayUrl = cleanUrl;
+  currentUserToken = userToken || '';
+
   const otpEndpoint = `${cleanUrl}/api/otp`;
   const testEndpoint = `${cleanUrl}/api/test`;
+  const bearerText = `Bearer ${currentUserToken}`;
 
   endpointOtpUrl.textContent = otpEndpoint;
   endpointTestUrl.textContent = testEndpoint;
-  authHeaderValue.textContent = `Bearer ${userToken}`;
+  authHeaderValue.textContent = bearerText;
+  manualAuthHeader.textContent = bearerText;
   relayUrlInput.value = cleanUrl;
+
+  renderQr();
 }
 
 function selectPhoneTab(platform) {
@@ -113,6 +166,13 @@ function pollForTestPing() {
     pollTimerId = window.setTimeout(pollForTestPing, 1200);
   });
 }
+
+qrModeHandoff.addEventListener('click', () => selectQrMode('handoff'));
+qrModeToken.addEventListener('click', () => selectQrMode('token'));
+
+btnCopyShortcutUrl.addEventListener('click', () => {
+  void copyText(SHORTCUT_ICLOUD_URL, btnCopyShortcutUrl);
+});
 
 tabIphone.addEventListener('click', () => selectPhoneTab('iphone'));
 tabAndroid.addEventListener('click', () => selectPhoneTab('android'));

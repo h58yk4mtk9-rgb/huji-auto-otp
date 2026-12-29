@@ -4,9 +4,10 @@
  * - Uses MutationObserver to detect 2FA / OTP input fields across HUJI SSO, Moodle,
  *   and Personal Information (מידע אישי), including SPA transitions and dynamic redirects.
  * - Signals background.js to poll the Relay for up to 120 seconds.
- * - Autofills the 6-digit code, dispatches input/change/blur events, and automatically
- *   locates and clicks the Sign In / Submit button after a short 150ms delay.
- * - Displays a subtle Shadow DOM toast: "HUJI OTP autofilled".
+ * - Autofills the 6-digit code and dispatches input/change/blur events.
+ * - Human-in-the-loop default (autoSubmit: false): displays
+ *   "HUJI OTP autofilled — click Sign In to continue" and leaves form submission to the user.
+ * - Optional experimental setting (autoSubmit: true): clicks Sign In after 150ms.
  * - Fallback: copies to clipboard and triggers a browser notification if the input field
  *   cannot be reliably located.
  */
@@ -299,11 +300,25 @@
       primaryInput = input;
     }
 
+    let autoSubmit = false;
+    try {
+      const stored = await chrome.storage.local.get(['autoSubmit']);
+      autoSubmit = stored.autoSubmit === true;
+    } catch {
+      autoSubmit = false;
+    }
+
     lastFilledCodeAt = Date.now();
     pollingStarted = false;
-    showToast('HUJI OTP autofilled');
 
-    // Automatically locate and click the Sign In / Submit button after 150ms
+    if (!autoSubmit) {
+      showToast('HUJI OTP autofilled — click Sign In to continue');
+      return;
+    }
+
+    showToast('HUJI OTP autofilled — signing in...');
+
+    // Experimental opt-in: locate and click the Sign In / Submit button after 150ms
     window.setTimeout(() => {
       const submitBtn = findSubmitButton(primaryInput);
       if (submitBtn && !submitBtn.disabled) {

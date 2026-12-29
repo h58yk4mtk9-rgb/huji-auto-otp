@@ -1,8 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, CheckCircle2, ChevronDown, Copy, Eye, EyeOff, Radio, Send } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Copy,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Radio,
+  Send,
+} from 'lucide-react';
+import { generateQrMatrix } from '../utils/qrCode';
 import { maskUserToken } from '../utils/tokenGenerator';
 
 const DEFAULT_RELAY_URL = 'https://huji-otp-relay.personal-relay.workers.dev';
+const SHORTCUT_ICLOUD_URL = 'https://www.icloud.com/shortcuts/REPLACE_WITH_YOUR_SHORTCUT_ID';
 
 interface OnboardingViewProps {
   userToken: string;
@@ -21,6 +33,7 @@ export function OnboardingView({
   isConfigured,
   onMarkConfigured,
 }: OnboardingViewProps) {
+  const [qrMode, setQrMode] = useState<'handoff' | 'token'>('handoff');
   const [phoneTab, setPhoneTab] = useState<'iphone' | 'android'>('iphone');
   const [showFullToken, setShowFullToken] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -31,7 +44,10 @@ export function OnboardingView({
 
   // Collapsed Advanced section state
   const [syncTokenDraft, setSyncTokenDraft] = useState('');
-  const [syncTokenMessage, setSyncTokenMessage] = useState<{ text: string; isError: boolean } | null>(null);
+  const [syncTokenMessage, setSyncTokenMessage] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
   const [urlDraft, setUrlDraft] = useState(relayUrl);
   const [urlMessage, setUrlMessage] = useState<{ text: string; isError: boolean } | null>(null);
 
@@ -46,6 +62,15 @@ export function OnboardingView({
   const otpEndpointUrl = `${cleanRelayUrl}/api/otp`;
   const testEndpointUrl = `${cleanRelayUrl}/api/test`;
   const authHeaderValue = `Bearer ${userToken}`;
+
+  const qrPayload = useMemo(() => {
+    if (qrMode === 'token') {
+      return authHeaderValue;
+    }
+    return `${cleanRelayUrl}/setup#token=${encodeURIComponent(userToken)}`;
+  }, [authHeaderValue, cleanRelayUrl, qrMode, userToken]);
+
+  const qrMatrix = useMemo(() => generateQrMatrix(qrPayload), [qrPayload]);
 
   const stopListening = useCallback(() => {
     if (pollTimerRef.current !== null) {
@@ -110,7 +135,7 @@ export function OnboardingView({
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          source: phoneTab === 'iphone' ? 'iPhone Shortcuts Test Ping' : 'Android MacroDroid Test Ping',
+          source: 'iPhone Shortcut Test Ping',
         }),
       });
       if (response.ok) {
@@ -183,251 +208,275 @@ export function OnboardingView({
     }
   };
 
+  const qrQuietZone = 4;
+  const qrViewSize = qrMatrix.size + qrQuietZone * 2;
+
   return (
     <div className="max-w-4xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Automatic HUJI Login Codes
+          Connect Your iPhone in 3 Steps
         </h1>
         <p className="mt-1 text-sm text-slate-600 max-w-2xl">
-          Interactive preview of <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">onboarding.html</code> designed for non-technical HUJI students on iPhone and Android—zero Cloudflare setup needed.
+          Interactive preview of <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">onboarding.html</code> featuring a local, zero-tracking QR code handoff and a 1-tap pre-built Apple Shortcut.
         </p>
       </div>
 
-      {/* Step 1: Personal Connection Details */}
+      {/* Step 1: Scan QR Code & Add Shortcut */}
       <section
         aria-labelledby="onboarding-step1"
         className="rounded-xl border border-slate-200 bg-white p-6 space-y-5"
       >
-        <div>
-          <h2 id="onboarding-step1" className="text-base font-bold text-slate-900">
-            1. Your Personal Connection Details
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Copy and paste these two values into your phone app in Step 2. Keep your Authorization Header private—it links your phone strictly to your browser.
-          </p>
-        </div>
-
-        <div className="space-y-4">
+        <div className="flex items-start gap-3.5">
+          <span
+            aria-hidden="true"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#8B1D2C] text-xs font-bold text-white mt-0.5"
+          >
+            1
+          </span>
           <div>
-            <div className="text-xs font-semibold text-slate-700 mb-1.5">
-              1. Endpoint URL
-            </div>
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-              <code className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-900 overflow-x-auto whitespace-nowrap">
-                {otpEndpointUrl}
-              </code>
-              <button
-                type="button"
-                onClick={() => handleCopy('otp-url', otpEndpointUrl)}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#8B1D2C] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#731623] transition-colors whitespace-nowrap shrink-0"
-              >
-                {copiedKey === 'otp-url' ? (
-                  <>
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    Copied!
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                    Copy URL
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs font-semibold text-slate-700">
-                2. Authorization Header
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowFullToken((v) => !v)}
-                className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
-              >
-                {showFullToken ? (
-                  <>
-                    <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                    Hide Token
-                  </>
-                ) : (
-                  <>
-                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                    Reveal Token
-                  </>
-                )}
-              </button>
-            </div>
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-              <code className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-900 overflow-x-auto whitespace-nowrap">
-                {showFullToken ? authHeaderValue : `Bearer ${maskUserToken(userToken)}`}
-              </code>
-              <button
-                type="button"
-                onClick={() => handleCopy('auth-header', authHeaderValue)}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#8B1D2C] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#731623] transition-colors whitespace-nowrap shrink-0"
-              >
-                {copiedKey === 'auth-header' ? (
-                  <>
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    Copied!
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                    Copy Header
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Step 2: Phone Setup — 2 Minutes (iPhone & Android Tabs) */}
-      <section
-        aria-labelledby="onboarding-step2"
-        className="rounded-xl border border-slate-200 bg-white p-6 space-y-5"
-      >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 id="onboarding-step2" className="text-base font-bold text-slate-900">
-              2. Phone Setup — 2 Minutes
+            <h2 id="onboarding-step1" className="text-base font-bold text-slate-900">
+              Scan QR Code on iPhone &amp; Tap &ldquo;Add Shortcut&rdquo;
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              Choose your phone and follow the numbered steps.
+              Generated locally in your browser with zero external QR APIs. The{' '}
+              <code className="text-[11px] bg-slate-100 px-1 py-0.5 rounded">#token=</code> fragment
+              stays on your iPhone so you can copy it in one tap and paste it when adding the
+              pre-built Shortcut.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-[232px_1fr] gap-6 items-start">
+          {/* Local SVG QR Code Card */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 flex flex-col items-center gap-3">
+            <div className="rounded-lg border border-slate-200 bg-white p-2">
+              <svg
+                viewBox={`0 0 ${qrViewSize} ${qrViewSize}`}
+                width={176}
+                height={176}
+                role="img"
+                aria-label="Local setup QR code"
+                shapeRendering="crispEdges"
+                className="block"
+              >
+                <rect width={qrViewSize} height={qrViewSize} fill="#FFFFFF" />
+                {qrMatrix.modules.map((row, r) =>
+                  row.map((dark, c) =>
+                    dark ? (
+                      <rect
+                        key={`${r}-${c}`}
+                        x={c + qrQuietZone}
+                        y={r + qrQuietZone}
+                        width={1}
+                        height={1}
+                        fill="#0F172A"
+                      />
+                    ) : null
+                  )
+                )}
+              </svg>
+            </div>
+
+            <div
+              role="tablist"
+              aria-label="QR code format"
+              className="grid grid-cols-2 gap-1 rounded-lg bg-slate-200/80 p-1 w-full"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={qrMode === 'handoff'}
+                onClick={() => setQrMode('handoff')}
+                className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
+                  qrMode === 'handoff'
+                    ? 'bg-white text-[#8B1D2C] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Mobile Setup
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={qrMode === 'token'}
+                onClick={() => setQrMode('token')}
+                className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
+                  qrMode === 'token'
+                    ? 'bg-white text-[#8B1D2C] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Raw Token
+              </button>
+            </div>
+
+            <p className="text-[11px] text-slate-500 text-center leading-snug">
+              {qrMode === 'handoff'
+                ? 'Opens /setup#token=... on your iPhone with 1-tap copy & Shortcut install.'
+                : 'Encodes your raw Bearer header directly for clipboard paste.'}
             </p>
           </div>
 
-          <div
-            role="tablist"
-            aria-label="Choose your phone platform"
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1 self-start sm:self-auto"
+          {/* Shortcut Action + Private Bearer Token */}
+          <div className="space-y-5 min-w-0">
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-slate-700">
+                Pre-Built Apple Shortcut (&ldquo;Forward HUJI OTP&rdquo;)
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <a
+                  href={SHORTCUT_ICLOUD_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B1D2C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#731623] transition-colors whitespace-nowrap"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add Shortcut on iPhone
+                </a>
+                <button
+                  type="button"
+                  onClick={() => handleCopy('shortcut-url', SHORTCUT_ICLOUD_URL)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+                >
+                  {copiedKey === 'shortcut-url' ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+                      Copied Link
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      Copy Shortcut Link
+                    </>
+                  )}
+                </button>
+              </div>
+              <p className="text-xs text-slate-500">
+                Configure your published iCloud link via <code className="text-[11px] bg-slate-100 px-1 py-0.5 rounded">SHORTCUT_ICLOUD_URL</code> in <code className="text-[11px] bg-slate-100 px-1 py-0.5 rounded">onboarding.js</code> and <code className="text-[11px] bg-slate-100 px-1 py-0.5 rounded">wrangler.toml</code>.
+              </p>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-xs font-semibold text-slate-700">
+                  Your Private Authorization Header
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowFullToken((v) => !v)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
+                >
+                  {showFullToken ? (
+                    <>
+                      <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                      Hide Token
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      Reveal Token
+                    </>
+                  )}
+                </button>
+              </div>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                <code className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-900 overflow-x-auto whitespace-nowrap">
+                  {showFullToken ? authHeaderValue : `Bearer ${maskUserToken(userToken)}`}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => handleCopy('auth-header', authHeaderValue)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#8B1D2C] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#731623] transition-colors whitespace-nowrap shrink-0"
+                >
+                  {copiedKey === 'auth-header' ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      Copied!
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      Copy Token
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Step 2: 1-Minute iOS Trigger */}
+      <section
+        aria-labelledby="onboarding-step2"
+        className="rounded-xl border border-slate-200 bg-white p-6 space-y-4"
+      >
+        <div className="flex items-start gap-3.5">
+          <span
+            aria-hidden="true"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#8B1D2C] text-xs font-bold text-white mt-0.5"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={phoneTab === 'iphone'}
-              onClick={() => setPhoneTab('iphone')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                phoneTab === 'iphone'
-                  ? 'bg-white text-[#8B1D2C] shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              iPhone (Apple Shortcuts)
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={phoneTab === 'android'}
-              onClick={() => setPhoneTab('android')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                phoneTab === 'android'
-                  ? 'bg-white text-[#8B1D2C] shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Android (MacroDroid)
-            </button>
+            2
+          </span>
+          <div>
+            <h2 id="onboarding-step2" className="text-base font-bold text-slate-900">
+              Create the 1-Minute iOS Trigger
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Connect incoming <code className="text-[11px] bg-slate-100 px-1 py-0.5 rounded">HUJI-OTP</code> texts to the pre-built Shortcut.
+            </p>
           </div>
         </div>
 
-        {phoneTab === 'iphone' ? (
-          <ol className="space-y-3 text-sm text-slate-700 list-decimal pl-5 leading-relaxed">
-            <li>
-              Open the built-in <strong className="text-slate-900">Shortcuts</strong> app &rarr; tap{' '}
-              <strong className="text-slate-900">Automation</strong> (bottom tab) &rarr; tap{' '}
-              <strong className="text-slate-900">+</strong> &rarr; choose{' '}
-              <strong className="text-slate-900">Message</strong>.
-            </li>
-            <li>
-              Under <strong className="text-slate-900">Message Contains</strong>, enter{' '}
-              <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">Please use the following code:</code>{' '}
-              (or set Sender to{' '}
-              <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">HUJI-OTP</code>), select{' '}
-              <strong className="text-slate-900">Run Immediately</strong> (turn OFF{' '}
-              <em>Notify When Run</em>), and tap <strong className="text-slate-900">Next</strong>{' '}
-              &rarr; <strong className="text-slate-900">New Blank Automation</strong>.
-            </li>
-            <li>
-              Add action <strong className="text-slate-900">Text</strong> and tap the text box to
-              insert <strong className="text-slate-900">Shortcut Input</strong> (this is required so
-              iOS sends plain text).
-            </li>
-            <li>
-              Add action <strong className="text-slate-900">Get Contents of URL</strong>: paste the{' '}
-              <strong className="text-slate-900">Endpoint URL</strong> from Step 1, tap the arrow to
-              expand options, and set <strong className="text-slate-900">Method</strong> to{' '}
-              <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">POST</code>.
-            </li>
-            <li>
-              Under <strong className="text-slate-900">Headers</strong>, add key{' '}
-              <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">Authorization</code> and
-              paste the <strong className="text-slate-900">Authorization Header</strong> from Step 1.
-            </li>
-            <li>
-              Under <strong className="text-slate-900">Request Body</strong>, select{' '}
-              <strong className="text-slate-900">JSON</strong>, tap{' '}
-              <strong className="text-slate-900">Add new field &rarr; Text</strong>, set Key to{' '}
-              <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">message</code> (lowercase)
-              and Value to the <strong className="text-slate-900">Text</strong> variable from step 3.
-              Tap <strong className="text-slate-900">Done</strong>.
-            </li>
-          </ol>
-        ) : (
-          <ol className="space-y-3 text-sm text-slate-700 list-decimal pl-5 leading-relaxed">
-            <li>
-              Install <strong className="text-slate-900">MacroDroid</strong> (free on Google Play)
-              and tap <strong className="text-slate-900">Add Macro</strong>.
-            </li>
-            <li>
-              <strong className="text-slate-900">Triggers (+):</strong> Select{' '}
-              <strong className="text-slate-900">Call/SMS &rarr; SMS Received</strong> &rarr; choose
-              Sender <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">HUJI-OTP</code> (or
-              Content contains <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">code:</code>).
-            </li>
-            <li>
-              <strong className="text-slate-900">Actions (+):</strong> Select{' '}
-              <strong className="text-slate-900">Web Interactions &rarr; HTTP Request</strong> &rarr;
-              set Method to <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">POST</code>{' '}
-              and paste the <strong className="text-slate-900">Endpoint URL</strong> from Step 1.
-            </li>
-            <li>
-              In the <strong className="text-slate-900">Header Params</strong> tab, add key{' '}
-              <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">Authorization</code> and
-              paste the <strong className="text-slate-900">Authorization Header</strong> from Step 1.
-            </li>
-            <li>
-              In the <strong className="text-slate-900">Content Body</strong> tab, set Content Type
-              to <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">application/json</code>{' '}
-              and enter{' '}
-              <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">
-                &#123;&quot;message&quot;: &quot;&#123;sms_message&#125;&quot;&#125;
-              </code>
-              . Save and name the macro (e.g.,{' '}
-              <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">HUJI OTP</code>).
-            </li>
-          </ol>
-        )}
+        <ol className="space-y-2.5 text-sm text-slate-700 list-decimal pl-9 leading-relaxed">
+          <li>
+            Open Apple <strong className="text-slate-900">Shortcuts</strong> &rarr; tap{' '}
+            <strong className="text-slate-900">Automation</strong> (bottom tab) &rarr; tap{' '}
+            <strong className="text-slate-900">+</strong> &rarr; choose{' '}
+            <strong className="text-slate-900">Message</strong>.
+          </li>
+          <li>
+            Set <strong className="text-slate-900">Sender</strong> to{' '}
+            <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">HUJI-OTP</code> (or{' '}
+            <strong className="text-slate-900">Message Contains</strong>:{' '}
+            <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">Please use the following code:</code>).
+          </li>
+          <li>
+            Select <strong className="text-slate-900">Run Immediately</strong>, turn OFF{' '}
+            <em>Notify When Run</em>, and tap <strong className="text-slate-900">Next</strong>.
+          </li>
+          <li>
+            Choose <strong className="text-slate-900">Run Shortcut</strong> &rarr; select{' '}
+            <strong className="text-slate-900">Forward HUJI OTP</strong>, pass{' '}
+            <strong className="text-slate-900">Shortcut Input</strong>, and tap{' '}
+            <strong className="text-slate-900">Done</strong>.
+          </li>
+        </ol>
       </section>
 
-      {/* Step 3: Live Test Connection */}
+      {/* Step 3: Live Connection Test */}
       <section
         aria-labelledby="onboarding-step3"
         className="rounded-xl border border-slate-200 bg-white p-6 space-y-4"
       >
-        <div>
-          <h2 id="onboarding-step3" className="text-base font-bold text-slate-900">
-            3. Test Connection
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Verify your phone setup before logging into Moodle. Send a test POST to{' '}
-            <code className="text-[11px] bg-slate-100 px-1 py-0.5 rounded">{testEndpointUrl}</code>{' '}
-            with your Authorization Header, or simulate the phone test ping right here.
-          </p>
+        <div className="flex items-start gap-3.5">
+          <span
+            aria-hidden="true"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#8B1D2C] text-xs font-bold text-white mt-0.5"
+          >
+            3
+          </span>
+          <div>
+            <h2 id="onboarding-step3" className="text-base font-bold text-slate-900">
+              Live Connection Test
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Verify your phone link before logging into Moodle. Listen for a ping on{' '}
+              <code className="text-[11px] bg-slate-100 px-1 py-0.5 rounded">{testEndpointUrl}</code>,
+              or simulate a phone test ping right here.
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -489,10 +538,8 @@ export function OnboardingView({
               <CheckCircle2 className="h-5 w-5 shrink-0 text-[#15803D]" aria-hidden="true" />
               <span>
                 Phone connection verified
-                {verifiedAt
-                  ? ` at ${new Date(verifiedAt).toLocaleTimeString('en-GB')}`
-                  : ''}
-                . Extension status updated to Configured.
+                {verifiedAt ? ` at ${new Date(verifiedAt).toLocaleTimeString('en-GB')}` : ''}.
+                Extension status updated to Configured.
               </span>
             </>
           ) : listening ? (
@@ -502,6 +549,137 @@ export function OnboardingView({
           )}
         </div>
       </section>
+
+      {/* Collapsed Manual Setup Fallback (iPhone + Android) */}
+      <details className="group rounded-xl border border-slate-200 bg-white overflow-hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-6 py-4 text-sm font-semibold text-slate-700 hover:bg-slate-50/70">
+          <span>Manual Setup (Build iPhone Shortcut Manually or Connect Android MacroDroid)</span>
+          <ChevronDown
+            className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180"
+            aria-hidden="true"
+          />
+        </summary>
+
+        <div className="border-t border-slate-200 px-6 py-5 space-y-5">
+          <div>
+            <div className="text-xs font-semibold text-slate-700 mb-1.5">
+              Relay Endpoint URL (POST)
+            </div>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <code className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-900 overflow-x-auto whitespace-nowrap">
+                {otpEndpointUrl}
+              </code>
+              <button
+                type="button"
+                onClick={() => handleCopy('otp-url', otpEndpointUrl)}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+              >
+                {copiedKey === 'otp-url' ? 'Copied!' : 'Copy URL'}
+              </button>
+            </div>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Choose your phone platform"
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={phoneTab === 'iphone'}
+              onClick={() => setPhoneTab('iphone')}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                phoneTab === 'iphone'
+                  ? 'bg-white text-[#8B1D2C] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              iPhone (Manual Shortcuts)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={phoneTab === 'android'}
+              onClick={() => setPhoneTab('android')}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                phoneTab === 'android'
+                  ? 'bg-white text-[#8B1D2C] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Android (MacroDroid)
+            </button>
+          </div>
+
+          {phoneTab === 'iphone' ? (
+            <ol className="space-y-2.5 text-sm text-slate-700 list-decimal pl-5 leading-relaxed">
+              <li>
+                Open <strong className="text-slate-900">Shortcuts</strong> &rarr;{' '}
+                <strong className="text-slate-900">Automation</strong> &rarr;{' '}
+                <strong className="text-slate-900">+</strong> &rarr;{' '}
+                <strong className="text-slate-900">Message</strong>.
+              </li>
+              <li>
+                Set <strong className="text-slate-900">Message Contains</strong> to{' '}
+                <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">Please use the following code:</code>{' '}
+                (or Sender <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">HUJI-OTP</code>),
+                select <strong className="text-slate-900">Run Immediately</strong>, and tap{' '}
+                <strong className="text-slate-900">Next</strong> &rarr;{' '}
+                <strong className="text-slate-900">New Blank Automation</strong>.
+              </li>
+              <li>
+                Add action <strong className="text-slate-900">Text</strong> and insert{' '}
+                <strong className="text-slate-900">Shortcut Input</strong>.
+              </li>
+              <li>
+                Add action <strong className="text-slate-900">Get Contents of URL</strong>: paste
+                the <strong className="text-slate-900">Relay Endpoint URL</strong> and set Method to{' '}
+                <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">POST</code>.
+              </li>
+              <li>
+                Add header <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">Authorization</code>{' '}
+                with your private Bearer token, set JSON body field{' '}
+                <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">message</code> = the{' '}
+                <strong className="text-slate-900">Text</strong> variable, and tap{' '}
+                <strong className="text-slate-900">Done</strong>.
+              </li>
+            </ol>
+          ) : (
+            <ol className="space-y-2.5 text-sm text-slate-700 list-decimal pl-5 leading-relaxed">
+              <li>
+                Install <strong className="text-slate-900">MacroDroid</strong> (free on Google Play)
+                and tap <strong className="text-slate-900">Add Macro</strong>.
+              </li>
+              <li>
+                <strong className="text-slate-900">Triggers (+):</strong> Choose{' '}
+                <strong className="text-slate-900">Call/SMS &rarr; SMS Received</strong> &rarr;
+                Sender <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">HUJI-OTP</code>.
+              </li>
+              <li>
+                <strong className="text-slate-900">Actions (+):</strong> Choose{' '}
+                <strong className="text-slate-900">Web Interactions &rarr; HTTP Request</strong> &rarr;
+                Method <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">POST</code> &rarr;
+                paste the <strong className="text-slate-900">Relay Endpoint URL</strong>.
+              </li>
+              <li>
+                In <strong className="text-slate-900">Header Params</strong>, add{' '}
+                <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">Authorization</code> =
+                your private Bearer token.
+              </li>
+              <li>
+                In <strong className="text-slate-900">Content Body</strong>, set{' '}
+                <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">application/json</code>{' '}
+                and body{' '}
+                <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">
+                  &#123;&quot;message&quot;: &quot;&#123;sms_message&#125;&quot;&#125;
+                </code>
+                . Save the macro.
+              </li>
+            </ol>
+          )}
+        </div>
+      </details>
 
       {/* Collapsed Advanced Section */}
       <details className="group rounded-xl border border-slate-200 bg-white overflow-hidden">

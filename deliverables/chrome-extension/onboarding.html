@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>HUJI Auto-OTP — Phone Setup Guide</title>
+    <title>HUJI Auto-OTP — Quick Setup Guide</title>
     <link rel="stylesheet" href="onboarding.css" />
   </head>
   <body>
@@ -13,67 +13,214 @@
           <span class="brand-mark" aria-hidden="true">H</span>
           <span class="brand-name">HUJI Auto-OTP</span>
         </div>
-        <span class="topbar-meta">iPhone &amp; Android · 2-Minute Setup</span>
+        <span class="topbar-meta">iPhone QR Setup · AI Security Guard</span>
       </header>
 
       <main class="container">
         <section class="intro">
-          <h1>Automatic HUJI Login Codes</h1>
+          <h1>Connect Your iPhone in 3 Steps</h1>
           <p>
-            Set up your phone once so that whenever HUJI sends you a 6-digit SMS verification code,
-            Chrome fills it in and signs you in automatically. Codes expire after 2 minutes and are
-            deleted immediately after use.
+            Whenever HUJI sends a 6-digit <code>HUJI-OTP</code> SMS, our AI Security Guard checks
+            it for phishing and prompt injection, then autofills your Chrome login page so you can
+            review and click <strong>Sign In</strong>. Codes expire in 2 minutes and are deleted
+            immediately on read.
           </p>
         </section>
 
-        <!-- Step 1: Personal Connection Details -->
+        <!-- Step 1: Scan QR Code & Add Pre-Built Shortcut -->
         <section class="card" aria-labelledby="step1-heading">
-          <h2 id="step1-heading">1. Your Personal Connection Details</h2>
-          <p class="card-desc">
-            You will paste these two private values into your phone app in Step 2. Keep your
-            Authorization Header private — it links your phone to your Chrome browser.
-          </p>
+          <div class="step-header">
+            <span class="step-num" aria-hidden="true">1</span>
+            <div>
+              <h2 id="step1-heading">Scan QR Code on iPhone &amp; Tap "Add Shortcut"</h2>
+              <p class="card-desc">
+                Scan with your iPhone Camera to open your private mobile handoff page (your token
+                stays in the URL fragment on your device — never sent to external QR APIs), then
+                tap <strong>Add Shortcut</strong> and paste your token when prompted.
+              </p>
+            </div>
+          </div>
 
-          <div class="copy-grid">
-            <div class="copy-item">
-              <div class="copy-label">1. Endpoint URL</div>
-              <div class="copy-row">
-                <code id="endpoint-otp-url">https://huji-otp-relay.personal-relay.workers.dev/api/otp</code>
+          <div class="qr-layout">
+            <div class="qr-box">
+              <div
+                id="qr-container"
+                class="qr-canvas"
+                aria-label="Private setup QR code"
+              ></div>
+              <div class="qr-mode-switcher" role="tablist" aria-label="QR code format">
                 <button
                   type="button"
-                  class="btn btn-primary btn-copy"
-                  data-copy-target="endpoint-otp-url"
+                  role="tab"
+                  id="qr-mode-handoff"
+                  aria-selected="true"
+                  class="tab-btn active"
                 >
-                  Copy URL
+                  Mobile Setup Page
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="qr-mode-token"
+                  aria-selected="false"
+                  class="tab-btn"
+                >
+                  Raw Bearer Token
                 </button>
               </div>
+              <p class="qr-caption" id="qr-caption">
+                Opens your relay's mobile handoff page with your token ready to copy.
+              </p>
             </div>
 
-            <div class="copy-item">
-              <div class="copy-label">2. Authorization Header</div>
-              <div class="copy-row">
-                <code id="auth-header-value">Loading...</code>
-                <button
-                  type="button"
-                  class="btn btn-primary btn-copy"
-                  data-copy-target="auth-header-value"
-                >
-                  Copy Header
-                </button>
+            <div class="qr-details">
+              <div class="copy-item">
+                <div class="copy-label">Pre-Built iPhone Shortcut ("Forward HUJI OTP")</div>
+                <div class="shortcut-actions">
+                  <a
+                    id="shortcut-icloud-link"
+                    href="https://www.icloud.com/shortcuts/REPLACE_WITH_YOUR_SHORTCUT_ID"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn btn-primary btn-link"
+                  >
+                    Add Shortcut on iPhone
+                  </a>
+                  <button
+                    type="button"
+                    id="btn-copy-shortcut-url"
+                    class="btn btn-secondary"
+                  >
+                    Copy Shortcut Link
+                  </button>
+                </div>
+                <p class="micro-note">
+                  When iOS asks for your Bearer Token during Shortcut setup, paste the private
+                  header below.
+                </p>
+              </div>
+
+              <div class="copy-item">
+                <div class="copy-label">Your Private Authorization Header</div>
+                <div class="copy-row">
+                  <code id="auth-header-value">Loading...</code>
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-copy"
+                    data-copy-target="auth-header-value"
+                  >
+                    Copy Token
+                  </button>
+                </div>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- Step 2: Phone Setup with iPhone / Android Switcher -->
+        <!-- Step 2: 1-Minute iOS Automation Trigger -->
         <section class="card" aria-labelledby="step2-heading">
-          <div class="section-head">
+          <div class="step-header">
+            <span class="step-num" aria-hidden="true">2</span>
             <div>
-              <h2 id="step2-heading">2. Phone Setup — 2 Minutes</h2>
-              <p class="card-desc">Choose your phone type and follow the numbered steps.</p>
+              <h2 id="step2-heading">Create the 1-Minute iOS Trigger</h2>
+              <p class="card-desc">
+                Tell iOS to run the <strong>Forward HUJI OTP</strong> shortcut automatically
+                whenever a <code>HUJI-OTP</code> text arrives.
+              </p>
+            </div>
+          </div>
+
+          <ol class="steps">
+            <li>
+              Open Apple <strong>Shortcuts</strong> &rarr; tap <strong>Automation</strong> (bottom
+              tab) &rarr; tap <strong>+</strong> &rarr; choose <strong>Message</strong>.
+            </li>
+            <li>
+              Set <strong>Sender</strong> to <code>HUJI-OTP</code> (or set
+              <strong>Message Contains</strong> to <code>Please use the following code:</code>).
+            </li>
+            <li>
+              Select <strong>Run Immediately</strong>, turn OFF <em>Notify When Run</em>, and tap
+              <strong>Next</strong>.
+            </li>
+            <li>
+              Choose <strong>Run Shortcut</strong> &rarr; select
+              <strong>Forward HUJI OTP</strong>, pass <strong>Shortcut Input</strong> as the
+              input, and tap <strong>Done</strong>.
+            </li>
+          </ol>
+        </section>
+
+        <!-- Step 3: Live Connection Test -->
+        <section class="card" aria-labelledby="step3-heading">
+          <div class="step-header">
+            <span class="step-num" aria-hidden="true">3</span>
+            <div>
+              <h2 id="step3-heading">Live Connection Test</h2>
+              <p class="card-desc">
+                Verify your phone relay before logging into Moodle. Click
+                <strong>Test Connection</strong> below, then tap the test button on your iPhone
+                handoff page or send a ping to <code id="endpoint-test-url">Loading...</code>.
+              </p>
+            </div>
+          </div>
+
+          <div class="test-controls">
+            <button type="button" id="btn-start-test" class="btn btn-primary">
+              Test Connection
+            </button>
+            <button type="button" id="btn-copy-test-url" class="btn btn-secondary">
+              Copy Test URL
+            </button>
+          </div>
+
+          <div
+            class="test-status"
+            id="test-status"
+            data-state="idle"
+            role="status"
+            aria-live="polite"
+          >
+            <span class="status-icon" id="test-status-icon" aria-hidden="true"></span>
+            <span id="test-status-text">Ready to verify your phone connection.</span>
+          </div>
+        </section>
+
+        <!-- Collapsed Manual Setup Accordion (iPhone + Android Fallback) -->
+        <details class="advanced-card">
+          <summary>Manual Setup (Build iPhone Shortcut Manually or Connect Android MacroDroid)</summary>
+          <div class="advanced-body">
+            <div class="copy-grid">
+              <div class="copy-item">
+                <div class="copy-label">Relay Endpoint URL (POST)</div>
+                <div class="copy-row">
+                  <code id="endpoint-otp-url">https://huji-otp-relay.personal-relay.workers.dev/api/otp</code>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-copy"
+                    data-copy-target="endpoint-otp-url"
+                  >
+                    Copy URL
+                  </button>
+                </div>
+              </div>
+
+              <div class="copy-item">
+                <div class="copy-label">Authorization Header</div>
+                <div class="copy-row">
+                  <code id="manual-auth-header">Loading...</code>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-copy"
+                    data-copy-target="manual-auth-header"
+                  >
+                    Copy Header
+                  </button>
+                </div>
+              </div>
             </div>
 
-            <div class="tab-switcher" role="tablist" aria-label="Choose your phone">
+            <div class="tab-switcher" role="tablist" aria-label="Manual platform guide">
               <button
                 type="button"
                 role="tab"
@@ -82,7 +229,7 @@
                 aria-controls="panel-iphone"
                 class="tab-btn active"
               >
-                iPhone (Apple Shortcuts)
+                iPhone (Manual Shortcuts)
               </button>
               <button
                 type="button"
@@ -95,105 +242,74 @@
                 Android (MacroDroid)
               </button>
             </div>
-          </div>
 
-          <!-- iPhone Panel -->
-          <div id="panel-iphone" role="tabpanel" aria-labelledby="tab-iphone" class="tab-panel">
-            <ol class="steps">
-              <li>
-                Open the built-in <strong>Shortcuts</strong> app &rarr; tap
-                <strong>Automation</strong> (bottom tab) &rarr; tap <strong>+</strong> &rarr;
-                choose <strong>Message</strong>.
-              </li>
-              <li>
-                Under <strong>Message Contains</strong>, enter
-                <code>Please use the following code:</code> (or set Sender to
-                <code>HUJI-OTP</code>), select <strong>Run Immediately</strong> (turn OFF
-                <em>Notify When Run</em>), and tap <strong>Next</strong> &rarr;
-                <strong>New Blank Automation</strong>.
-              </li>
-              <li>
-                Add action <strong>Text</strong> and tap the text box to insert
-                <strong>Shortcut Input</strong> (this is required so iOS sends plain text).
-              </li>
-              <li>
-                Add action <strong>Get Contents of URL</strong>: paste the
-                <strong>Endpoint URL</strong> from Step 1, tap the arrow to expand options, and set
-                <strong>Method</strong> to <code>POST</code>.
-              </li>
-              <li>
-                Under <strong>Headers</strong>, add key <code>Authorization</code> and paste the
-                <strong>Authorization Header</strong> from Step 1.
-              </li>
-              <li>
-                Under <strong>Request Body</strong>, select <strong>JSON</strong>, tap
-                <strong>Add new field &rarr; Text</strong>, set Key to <code>message</code>
-                (lowercase) and Value to the <strong>Text</strong> variable from step 3. Tap
-                <strong>Done</strong>.
-              </li>
-            </ol>
-          </div>
+            <div id="panel-iphone" role="tabpanel" aria-labelledby="tab-iphone" class="tab-panel">
+              <ol class="steps">
+                <li>
+                  Open <strong>Shortcuts</strong> &rarr; <strong>Automation</strong> &rarr;
+                  <strong>+</strong> &rarr; <strong>Message</strong>.
+                </li>
+                <li>
+                  Set <strong>Message Contains</strong> to
+                  <code>Please use the following code:</code> (or Sender <code>HUJI-OTP</code>),
+                  choose <strong>Run Immediately</strong>, and tap <strong>Next</strong> &rarr;
+                  <strong>New Blank Automation</strong>.
+                </li>
+                <li>
+                  Add action <strong>Text</strong> and insert <strong>Shortcut Input</strong>.
+                </li>
+                <li>
+                  Add action <strong>Get Contents of URL</strong>: paste the
+                  <strong>Relay Endpoint URL</strong> above and set <strong>Method</strong> to
+                  <code>POST</code>.
+                </li>
+                <li>
+                  Under <strong>Headers</strong>, add key <code>Authorization</code> and paste your
+                  <strong>Authorization Header</strong>.
+                </li>
+                <li>
+                  Under <strong>Request Body</strong>, select <strong>JSON</strong>, add Text field
+                  <code>message</code> = the <strong>Text</strong> variable from step 3, and tap
+                  <strong>Done</strong>.
+                </li>
+              </ol>
+            </div>
 
-          <!-- Android Panel -->
-          <div
-            id="panel-android"
-            role="tabpanel"
-            aria-labelledby="tab-android"
-            class="tab-panel"
-            hidden
-          >
-            <ol class="steps">
-              <li>
-                Install <strong>MacroDroid</strong> (free on Google Play) and tap
-                <strong>Add Macro</strong>.
-              </li>
-              <li>
-                <strong>Triggers (+):</strong> Select
-                <strong>Call/SMS &rarr; SMS Received</strong> &rarr; choose Sender
-                <code>HUJI-OTP</code> (or Content contains <code>code:</code>).
-              </li>
-              <li>
-                <strong>Actions (+):</strong> Select
-                <strong>Web Interactions &rarr; HTTP Request</strong> &rarr; set Method to
-                <code>POST</code> and paste the <strong>Endpoint URL</strong> from Step 1.
-              </li>
-              <li>
-                In the <strong>Header Params</strong> tab, add key <code>Authorization</code> and
-                paste the <strong>Authorization Header</strong> from Step 1.
-              </li>
-              <li>
-                In the <strong>Content Body</strong> tab, set Content Type to
-                <code>application/json</code> and enter
-                <code>{"message": "{sms_message}"}</code>. Save and name the macro (e.g.,
-                <code>HUJI OTP</code>).
-              </li>
-            </ol>
+            <div
+              id="panel-android"
+              role="tabpanel"
+              aria-labelledby="tab-android"
+              class="tab-panel"
+              hidden
+            >
+              <ol class="steps">
+                <li>
+                  Install <strong>MacroDroid</strong> (free on Google Play) and tap
+                  <strong>Add Macro</strong>.
+                </li>
+                <li>
+                  <strong>Triggers (+):</strong> Choose
+                  <strong>Call/SMS &rarr; SMS Received</strong> &rarr; Sender
+                  <code>HUJI-OTP</code> (or Content contains <code>code:</code>).
+                </li>
+                <li>
+                  <strong>Actions (+):</strong> Choose
+                  <strong>Web Interactions &rarr; HTTP Request</strong> &rarr; Method
+                  <code>POST</code> &rarr; paste the <strong>Relay Endpoint URL</strong>.
+                </li>
+                <li>
+                  In <strong>Header Params</strong>, add key <code>Authorization</code> and paste
+                  your <strong>Authorization Header</strong>.
+                </li>
+                <li>
+                  In <strong>Content Body</strong>, set Content Type to
+                  <code>application/json</code> and enter
+                  <code>{"message": "{sms_message}"}</code>. Save the macro.
+                </li>
+              </ol>
+            </div>
           </div>
-        </section>
-
-        <!-- Step 3: Test Connection -->
-        <section class="card" aria-labelledby="step3-heading">
-          <h2 id="step3-heading">3. Test Connection</h2>
-          <p class="card-desc">
-            Verify your phone setup before logging into Moodle. Click <strong>Test Connection</strong>
-            below, then send a quick test ping to <code id="endpoint-test-url">Loading...</code>
-            with your Authorization Header (or send <code>{"test": true}</code> to the Endpoint URL).
-          </p>
-
-          <div class="test-controls">
-            <button type="button" id="btn-start-test" class="btn btn-primary">
-              Test Connection
-            </button>
-            <button type="button" id="btn-copy-test-url" class="btn btn-secondary">
-              Copy Test URL
-            </button>
-          </div>
-
-          <div class="test-status" id="test-status" data-state="idle" role="status" aria-live="polite">
-            <span class="status-icon" id="test-status-icon" aria-hidden="true"></span>
-            <span id="test-status-text">Ready to verify your phone connection.</span>
-          </div>
-        </section>
+        </details>
 
         <!-- Collapsed Advanced Section -->
         <details class="advanced-card">
@@ -244,6 +360,7 @@
       </main>
     </div>
 
+    <script src="qrcode.js"></script>
     <script src="onboarding.js"></script>
   </body>
 </html>

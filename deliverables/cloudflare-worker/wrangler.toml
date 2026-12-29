@@ -1,14 +1,20 @@
 name = "huji-otp-relay"
 main = "src/index.ts"
 compatibility_date = "2026-01-15"
+compatibility_flags = ["nodejs_compat"]
 
-# Create the KV namespace before deploying:
-#   npx wrangler kv namespace create OTP_STORE
-# Then paste the generated namespace ID below.
+# 1. Create the KV namespace before deploying:
+#      npx wrangler kv namespace create OTP_STORE
+#    Then paste the generated namespace ID below.
 [[kv_namespaces]]
 binding = "OTP_STORE"
 id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
 
+# 2. Set your Gemini API key as an encrypted Cloudflare Worker secret (never commit keys):
+#      npx wrangler secret put GEMINI_API_KEY
+
 [vars]
+# Optional: plug in your shared iCloud Shortcut link for the /setup mobile QR handoff page
+SHORTCUT_ICLOUD_URL = "https://www.icloud.com/shortcuts/REPLACE_WITH_YOUR_SHORTCUT_ID"
 # Optional: restrict CORS to a single pinned extension origin after publishing
 # ALLOWED_ORIGIN = "chrome-extension://your-extension-id"

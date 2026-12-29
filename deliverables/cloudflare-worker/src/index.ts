@@ -1,26 +1,32 @@
 /**
- * HUJI Auto-OTP — Cloudflare Worker Serverless Relay
+ * HUJI Auto-OTP — Cloudflare Worker Serverless Relay + AI Security Guard
  *
- * Security & Privacy Properties:
- * - Zero persistence: OTPs live in KV for at most 120 seconds (expirationTtl: 120)
- *   and are deleted immediately upon first GET /api/otp retrieval (one-time read).
- * - Raw user tokens are SHA-256 hashed before forming KV keys.
- * - No console logging of tokens, SMS bodies, or OTP codes.
- * - Strict CORS: only reflects chrome-extension:// origins (or explicit ALLOWED_ORIGIN),
- *   never wildcard '*' on authenticated endpoints.
+ * Preserves the full existing pipeline:
+ * - POST /api/otp (now verified by Gemini AI Security Guard before storing)
+ * - GET  /api/otp (one-time read with immediate KV deletion + 120s TTL)
+ * - POST /api/test & GET /api/test (live onboarding connection test)
+ * - POST /api/analyze-demo (Evaluator Demo Mode — isolated from live OTP state)
+ * - GET  /setup (mobile-friendly iPhone QR handoff page; reads #token client-side only)
  */
+
+import {
+  DEFAULT_TARGET_DOMAIN,
+  analyzeSmsWithAiGuard,
+  normalizeTargetDomain,
+} from './aiGuard';
 
 export interface Env {
   OTP_STORE: KVNamespace;
+  GEMINI_API_KEY: string;
   ALLOWED_ORIGIN?: string;
+  SHORTCUT_ICLOUD_URL?: string;
 }
 
-const HUJI_SENDER_ID = 'HUJI-OTP';
 const OTP_TTL_SECONDS = 120;
 const OTP_TTL_MS = 120_000;
-const PRIMARY_OTP_REGEX = /Please use the following code:\s*(\d{6})/i;
-const FALLBACK_OTP_REGEX = /\b(\d{6})\b/;
 const TOKEN_REGEX = /^[A-Za-z0-9_-]{32,128}$/;
+const DEFAULT_SHORTCUT_ICLOUD_URL =
+  'https://www.icloud.com/shortcuts/REPLACE_WITH_YOUR_SHORTCUT_ID';
 
 interface StoredOtp {
   code: string;
@@ -85,31 +91,93 @@ async function sha256Hex(input: string): Promise<string> {
     .join('');
 }
 
-function parseHujiOtp(
-  message: string,
-  sender?: string,
-  contextVerified?: boolean
-): string | null {
-  const trimmed = message.trim();
-  if (!trimmed) return null;
-
-  const primary = trimmed.match(PRIMARY_OTP_REGEX);
-  if (primary && primary[1]) {
-    return primary[1];
-  }
-
-  const isVerifiedSender =
-    (typeof sender === 'string' && sender.trim().toUpperCase() === HUJI_SENDER_ID) ||
-    contextVerified === true;
-
-  if (isVerifiedSender) {
-    const fallback = trimmed.match(FALLBACK_OTP_REGEX);
-    if (fallback && fallback[1]) {
-      return fallback[1];
-    }
-  }
-
-  return null;
+function renderMobileSetupHtml(shortcutUrl: string): string {
+  const safeShortcutUrl = shortcutUrl.startsWith('https://')
+    ? shortcutUrl
+    : DEFAULT_SHORTCUT_ICLOUD_URL;
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HUJI Auto-OTP — iPhone Setup</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #F8FAFC; color: #0F172A; padding: 20px; line-height: 1.5; }
+    .card { max-width: 440px; margin: 0 auto; background: #FFF; border: 1px solid #E2E8F0; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
+    .mark { width: 32px; height: 32px; border-radius: 8px; background: #8B1D2C; color: #FFF; display: inline-flex; align-items: center; justify-content: center; }
+    h1 { font-size: 20px; font-weight: 700; }
+    p { font-size: 14px; color: #475569; }
+    .step { border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .step-title { font-size: 14px; font-weight: 700; color: #0F172A; }
+    code { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: #F1F5F9; padding: 10px; border-radius: 8px; word-break: break-all; color: #0F172A; }
+    .btn { display: block; width: 100%; text-align: center; text-decoration: none; padding: 12px 16px; border-radius: 10px; font-size: 14px; font-weight: 600; border: none; cursor: pointer; }
+    .btn-primary { background: #8B1D2C; color: #FFF; }
+    .btn-dark { background: #0F172A; color: #FFF; }
+    .btn-outline { background: #FFF; color: #0F172A; border: 1px solid #CBD5E1; }
+    .status { font-size: 13px; color: #15803D; font-weight: 600; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand"><span class="mark">H</span><span>HUJI Auto-OTP</span></div>
+    <h1>iPhone Quick Setup</h1>
+    <p>Copy your personal token below, then add the pre-built Apple Shortcut and paste it when asked.</p>
+    <section class="step">
+      <div class="step-title">Step 1: Copy Your Bearer Token</div>
+      <code id="token-display">Reading token from QR code...</code>
+      <button type="button" id="btn-copy" class="btn btn-primary">Copy Bearer Token</button>
+      <div id="copy-status" class="status" role="status"></div>
+    </section>
+    <section class="step">
+      <div class="step-title">Step 2: Add "Forward HUJI OTP" Shortcut</div>
+      <p>Tap below to install the pre-built shortcut. Paste your copied token when iOS prompts you.</p>
+      <a id="shortcut-link" href="${safeShortcutUrl}" class="btn btn-dark">Add Shortcut on iPhone</a>
+    </section>
+    <section class="step">
+      <div class="step-title">Step 3: Send Connection Test Ping</div>
+      <button type="button" id="btn-ping" class="btn btn-outline">Send Test Ping to Chrome</button>
+      <div id="ping-status" class="status" role="status"></div>
+    </section>
+  </main>
+  <script>
+    const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const rawToken = (params.get('token') || '').trim();
+    const valid = /^[A-Za-z0-9_-]{32,128}$/.test(rawToken);
+    const bearer = valid ? 'Bearer ' + rawToken : '';
+    const display = document.getElementById('token-display');
+    const copyStatus = document.getElementById('copy-status');
+    const pingStatus = document.getElementById('ping-status');
+    display.textContent = valid ? bearer : 'No valid token found in QR code link.';
+    document.getElementById('btn-copy').addEventListener('click', async () => {
+      if (!valid) return;
+      try {
+        await navigator.clipboard.writeText(bearer);
+        copyStatus.textContent = 'Copied! Now tap Add Shortcut below.';
+      } catch {
+        copyStatus.textContent = 'Select and copy the token box above.';
+      }
+    });
+    document.getElementById('btn-ping').addEventListener('click', async () => {
+      if (!valid) return;
+      pingStatus.textContent = 'Sending test ping...';
+      try {
+        const res = await fetch('/api/test', {
+          method: 'POST',
+          headers: { Authorization: bearer, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ source: 'iPhone QR Setup' }),
+        });
+        pingStatus.textContent = res.ok
+          ? 'Test ping sent! Check Chrome for the green checkmark.'
+          : 'Ping failed (' + res.status + ').';
+      } catch {
+        pingStatus.textContent = 'Network error sending test ping.';
+      }
+    });
+  </script>
+</body>
+</html>`;
 }
 
 export default {
@@ -123,6 +191,21 @@ export default {
 
     if (url.pathname === '/health' && request.method === 'GET') {
       return jsonResponse({ ok: true }, 200, corsHeaders);
+    }
+
+    // Mobile-friendly iPhone QR handoff view (token stays in URL #hash on device)
+    if (url.pathname === '/setup' && request.method === 'GET') {
+      return new Response(
+        renderMobileSetupHtml(env.SHORTCUT_ICLOUD_URL || DEFAULT_SHORTCUT_ICLOUD_URL),
+        {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'no-store, max-age=0',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        }
+      );
     }
 
     const token = extractBearerToken(request);
@@ -139,7 +222,7 @@ export default {
     const otpKey = `otp:${tokenHash}`;
     const testKey = `test:${tokenHash}`;
 
-    // Endpoint 1: POST /api/otp (iPhone Shortcuts / Android MacroDroid -> Relay)
+    // Endpoint 1: POST /api/otp (iPhone Shortcuts / Android MacroDroid -> AI Security Guard -> Relay)
     if (url.pathname === '/api/otp' && request.method === 'POST') {
       let body: Record<string, unknown>;
       try {
@@ -160,7 +243,7 @@ export default {
       }
 
       // Accept both lowercase "message" and capitalized "Message" (iOS auto-capitalization resilience)
-      const rawMessage = body.message ?? body.Message;
+      const rawMessage = body.message ?? body.Message ?? body.sms_text;
       if (typeof rawMessage !== 'string' || rawMessage.length > 2000) {
         return jsonResponse(
           { error: 'Payload must include a string "message" field.' },
@@ -169,22 +252,44 @@ export default {
         );
       }
 
-      const code = parseHujiOtp(
-        rawMessage,
-        typeof body.sender === 'string' ? body.sender : undefined,
-        body.contextVerified === true
-      );
+      const senderId =
+        typeof body.sender_id === 'string'
+          ? body.sender_id
+          : typeof body.sender === 'string'
+            ? body.sender
+            : 'HUJI-OTP';
+      const targetDomain = normalizeTargetDomain(body.target_domain ?? DEFAULT_TARGET_DOMAIN);
 
-      if (!code) {
+      let verdict;
+      try {
+        verdict = await analyzeSmsWithAiGuard(
+          {
+            sms_text: rawMessage,
+            sender_id: senderId,
+            target_domain: targetDomain,
+          },
+          env.GEMINI_API_KEY
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'AI Security Guard request failed.';
+        return jsonResponse({ ok: false, error: msg }, 502, corsHeaders);
+      }
+
+      // Strict gate: only store and deliver the OTP when status === "valid"
+      if (verdict.status !== 'valid' || !verdict.otp || !/^\d{6}$/.test(verdict.otp)) {
         return jsonResponse(
-          { error: 'No valid 6-digit HUJI-OTP code found in message.' },
+          {
+            ok: false,
+            error: verdict.reason,
+            verdict,
+          },
           422,
           corsHeaders
         );
       }
 
       const record: StoredOtp = {
-        code,
+        code: verdict.otp,
         createdAt: Date.now(),
       };
 
@@ -192,7 +297,19 @@ export default {
         expirationTtl: OTP_TTL_SECONDS,
       });
 
-      return jsonResponse({ ok: true, ttlSeconds: OTP_TTL_SECONDS }, 200, corsHeaders);
+      return jsonResponse(
+        {
+          ok: true,
+          ttlSeconds: OTP_TTL_SECONDS,
+          verdict: {
+            status: verdict.status,
+            reason: verdict.reason,
+            confidence: verdict.confidence,
+          },
+        },
+        200,
+        corsHeaders
+      );
     }
 
     // Endpoint 2: GET /api/otp (Chrome Extension -> One-time read & immediate delete)
@@ -228,11 +345,51 @@ export default {
       );
     }
 
-    // Endpoint 3: POST /api/test (iPhone Shortcut Onboarding Verification Ping)
+    // Endpoint 3: POST /api/analyze-demo (Evaluator Demo Mode — does NOT overwrite live OTP state)
+    if (url.pathname === '/api/analyze-demo' && request.method === 'POST') {
+      let body: Record<string, unknown>;
+      try {
+        body = (await request.json()) as Record<string, unknown>;
+      } catch {
+        return jsonResponse({ error: 'Invalid JSON payload.' }, 400, corsHeaders);
+      }
+
+      const smsText = body.sms_text ?? body.message ?? body.Message;
+      if (typeof smsText !== 'string' || !smsText.trim() || smsText.length > 2000) {
+        return jsonResponse(
+          { error: 'Provide a non-empty "sms_text" string to analyze.' },
+          400,
+          corsHeaders
+        );
+      }
+
+      const senderId =
+        typeof body.sender_id === 'string' && body.sender_id.trim()
+          ? body.sender_id.trim()
+          : 'HUJI-OTP';
+      const targetDomain = normalizeTargetDomain(body.target_domain ?? DEFAULT_TARGET_DOMAIN);
+
+      try {
+        const verdict = await analyzeSmsWithAiGuard(
+          {
+            sms_text: smsText,
+            sender_id: senderId,
+            target_domain: targetDomain,
+          },
+          env.GEMINI_API_KEY
+        );
+        return jsonResponse(verdict, 200, corsHeaders);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'AI Security Guard request failed.';
+        return jsonResponse({ error: msg }, 502, corsHeaders);
+      }
+    }
+
+    // Endpoint 4: POST /api/test (Phone Onboarding Verification Ping)
     if (url.pathname === '/api/test' && request.method === 'POST') {
       const ping: StoredTestPing = {
         receivedAt: Date.now(),
-        source: 'iOS Shortcut',
+        source: 'Phone Relay',
       };
       await env.OTP_STORE.put(testKey, JSON.stringify(ping), {
         expirationTtl: OTP_TTL_SECONDS,
@@ -240,7 +397,7 @@ export default {
       return jsonResponse({ ok: true, verified: true, ttlSeconds: OTP_TTL_SECONDS }, 200, corsHeaders);
     }
 
-    // Endpoint 4: GET /api/test (Onboarding page polling for test ping)
+    // Endpoint 5: GET /api/test (Onboarding page polling for test ping)
     if (url.pathname === '/api/test' && request.method === 'GET') {
       const raw = await env.OTP_STORE.get(testKey);
       if (!raw) {

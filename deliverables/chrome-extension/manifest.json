@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "HUJI Auto-OTP",
   "version": "1.0.0",
-  "description": "Automatically captures HUJI-OTP 2FA SMS codes from your iPhone or Android phone, autofills HUJI SSO login pages, and signs you in.",
+  "description": "AI-guarded 2FA SMS relay for HUJI SSO — verifies HUJI-OTP codes against phishing and prompt injection, then autofills Chrome with human-in-the-loop sign-in.",
   "permissions": [
     "storage",
     "alarms",

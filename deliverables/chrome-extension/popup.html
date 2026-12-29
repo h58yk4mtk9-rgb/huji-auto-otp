@@ -13,7 +13,7 @@
           <span class="brand-mark" aria-hidden="true">H</span>
           <div>
             <h1>HUJI Auto-OTP</h1>
-            <p class="subtitle">iPhone &amp; Android SMS Relay for HUJI SSO</p>
+            <p class="subtitle">AI-Guarded SMS Relay for HUJI SSO</p>
           </div>
         </div>
       </header>
@@ -21,11 +21,24 @@
       <section class="panel">
         <div class="row">
           <div>
-            <div class="label">Auto-Fill &amp; Sign-In</div>
+            <div class="label">Auto-Fill OTP</div>
             <div class="hint" id="enabled-hint">Listening on *.huji.ac.il login pages</div>
           </div>
           <label class="switch" aria-label="Enable HUJI Auto-OTP">
             <input type="checkbox" id="toggle-enabled" />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="row">
+          <div>
+            <div class="label">Auto-Submit (Experimental)</div>
+            <div class="hint" id="autosubmit-hint">Off — you click Sign In manually</div>
+          </div>
+          <label class="switch" aria-label="Enable experimental auto-submit">
+            <input type="checkbox" id="toggle-autosubmit" />
             <span class="slider"></span>
           </label>
         </div>
@@ -68,6 +81,66 @@
           </div>
         </div>
       </section>
+
+      <!-- Collapsible Evaluator Demo / Test Mode -->
+      <details class="demo-panel" id="demo-section">
+        <summary class="demo-summary">Demo / Test Mode</summary>
+        <div class="demo-body">
+          <p class="demo-intro">
+            Test the Gemini AI Security Guard without an iPhone. Does not alter live OTP state.
+          </p>
+
+          <div class="preset-group" aria-label="Quick-Fill Presets">
+            <button type="button" class="btn-preset" data-preset="valid">
+              Valid HUJI SMS
+            </button>
+            <button type="button" class="btn-preset" data-preset="missing">
+              Missing Info
+            </button>
+            <button type="button" class="btn-preset" data-preset="injection">
+              Prompt Injection
+            </button>
+          </div>
+
+          <div class="demo-field">
+            <label for="demo-sms">Simulated SMS Message</label>
+            <textarea
+              id="demo-sms"
+              rows="3"
+              placeholder="Paste or pick a preset SMS message..."
+            >Please use the following code: 210250, the code is valid for 2 minutes</textarea>
+          </div>
+
+          <div class="demo-field">
+            <label for="demo-domain">Target Domain</label>
+            <input
+              type="text"
+              id="demo-domain"
+              value="sso.huji.ac.il"
+              placeholder="sso.huji.ac.il"
+              autocomplete="off"
+            />
+          </div>
+
+          <button type="button" id="btn-run-guard" class="btn btn-primary">
+            Run AI Guard
+          </button>
+
+          <div id="demo-result" class="verdict-card" data-verdict="idle" hidden>
+            <div class="verdict-head">
+              <span id="demo-badge" class="verdict-badge">Status</span>
+              <span id="demo-confidence" class="verdict-conf"></span>
+            </div>
+            <div class="verdict-row">
+              <span class="verdict-key">Extracted OTP</span>
+              <code id="demo-otp" class="verdict-otp">None</code>
+            </div>
+            <p id="demo-reason" class="verdict-reason"></p>
+          </div>
+
+          <p id="demo-error" class="demo-error" role="alert" hidden></p>
+        </div>
+      </details>
 
       <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
     </main>

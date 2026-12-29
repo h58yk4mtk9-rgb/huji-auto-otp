@@ -55,6 +55,7 @@ async function getConfig() {
     'relayUrl',
     'enabled',
     'configured',
+    'autoSubmit',
   ]);
 
   let userToken = stored.userToken;
@@ -68,11 +69,18 @@ async function getConfig() {
     relayUrl: normalizeRelayUrl(stored.relayUrl || DEFAULT_RELAY_URL),
     enabled: stored.enabled !== false,
     configured: stored.configured === true,
+    autoSubmit: stored.autoSubmit === true,
   };
 }
 
 chrome.runtime.onInstalled.addListener(async (details) => {
-  const existing = await chrome.storage.local.get(['userToken', 'relayUrl', 'enabled', 'configured']);
+  const existing = await chrome.storage.local.get([
+    'userToken',
+    'relayUrl',
+    'enabled',
+    'configured',
+    'autoSubmit',
+  ]);
   const updates = {};
 
   if (typeof existing.userToken !== 'string' || existing.userToken.length < 32) {
@@ -86,6 +94,9 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   }
   if (typeof existing.configured !== 'boolean') {
     updates.configured = false;
+  }
+  if (typeof existing.autoSubmit !== 'boolean') {
+    updates.autoSubmit = false;
   }
 
   if (Object.keys(updates).length > 0) {
@@ -328,6 +339,56 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .set({ userToken: cleaned })
       .then(() => sendResponse({ userToken: cleaned }))
       .catch(() => sendResponse({ error: 'storage_error' }));
+    return true;
+  }
+
+  if (message.type === 'ANALYZE_DEMO') {
+    const smsText = typeof message.sms_text === 'string' ? message.sms_text : '';
+    const senderId =
+      typeof message.sender_id === 'string' && message.sender_id.trim()
+        ? message.sender_id.trim()
+        : 'HUJI-OTP';
+    const targetDomain =
+      typeof message.target_domain === 'string' && message.target_domain.trim()
+        ? message.target_domain.trim()
+        : 'sso.huji.ac.il';
+
+    getConfig()
+      .then(async (config) => {
+        const res = await fetch(`${config.relayUrl}/api/analyze-demo`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${config.userToken}`,
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            sms_text: smsText,
+            sender_id: senderId,
+            target_domain: targetDomain,
+          }),
+          cache: 'no-store',
+        });
+
+        const payload = await res.json().catch(() => null);
+        if (!res.ok) {
+          sendResponse({
+            ok: false,
+            error:
+              (payload && typeof payload.error === 'string' && payload.error) ||
+              `Relay returned HTTP ${res.status}.`,
+          });
+          return;
+        }
+
+        sendResponse({ ok: true, result: payload });
+      })
+      .catch(() => {
+        sendResponse({
+          ok: false,
+          error: 'Could not reach the relay server. Check your internet connection or custom relay URL.',
+        });
+      });
     return true;
   }
 

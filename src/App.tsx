@@ -25,6 +25,7 @@ export default function App() {
   const [userToken, setUserToken] = useState<string>(() => generateBrowserUserToken());
   const [relayUrl, setRelayUrl] = useState<string>(DEFAULT_RELAY_URL);
   const [extensionEnabled, setExtensionEnabled] = useState<boolean>(true);
+  const [autoSubmit, setAutoSubmit] = useState<boolean>(false);
   const [isConfigured, setIsConfigured] = useState<boolean>(false);
 
   const handleRegenerateToken = () => {
@@ -94,6 +95,8 @@ export default function App() {
               userToken={userToken}
               extensionEnabled={extensionEnabled}
               onToggleEnabled={setExtensionEnabled}
+              autoSubmit={autoSubmit}
+              onToggleAutoSubmit={setAutoSubmit}
             />
           )}
 
@@ -112,6 +115,8 @@ export default function App() {
             <PopupPreviewView
               extensionEnabled={extensionEnabled}
               onToggleEnabled={setExtensionEnabled}
+              autoSubmit={autoSubmit}
+              onToggleAutoSubmit={setAutoSubmit}
               isConfigured={isConfigured}
               userToken={userToken}
               onOpenOnboarding={() => handleSelectTab('onboarding')}

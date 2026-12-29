@@ -5,6 +5,7 @@ import {
   ClipboardCopy,
   RefreshCw,
   Send,
+  ShieldAlert,
   ShieldCheck,
   Smartphone,
 } from 'lucide-react';
@@ -15,6 +16,15 @@ interface LiveRelayLabProps {
   userToken: string;
   extensionEnabled: boolean;
   onToggleEnabled: (next: boolean) => void;
+  autoSubmit: boolean;
+  onToggleAutoSubmit: (next: boolean) => void;
+}
+
+interface GuardSummary {
+  status: 'valid' | 'missing_info' | 'blocked_injection' | 'blocked_phishing';
+  otp: string | null;
+  reason: string;
+  confidence: number;
 }
 
 type PortalStep = 'credentials' | 'otp' | 'signed-in';
@@ -23,8 +33,10 @@ export function LiveRelayLab({
   userToken,
   extensionEnabled,
   onToggleEnabled,
+  autoSubmit,
+  onToggleAutoSubmit,
 }: LiveRelayLabProps) {
-  // iPhone Shortcuts simulator state
+  // Phone Shortcuts simulator state
   const [senderId, setSenderId] = useState('HUJI-OTP');
   const [smsCode, setSmsCode] = useState('210250');
   const [smsText, setSmsText] = useState(
@@ -33,6 +45,7 @@ export function LiveRelayLab({
   const [simulateExpired, setSimulateExpired] = useState(false);
   const [sendingSms, setSendingSms] = useState(false);
   const [smsError, setSmsError] = useState<string | null>(null);
+  const [lastGuardVerdict, setLastGuardVerdict] = useState<GuardSummary | null>(null);
 
   // HUJI SSO portal simulation state
   const [portalApp, setPortalApp] = useState<'moodle' | 'personal'>('moodle');
@@ -42,6 +55,7 @@ export function LiveRelayLab({
   const [dispatchedEvents, setDispatchedEvents] = useState<string[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [fallbackNotification, setFallbackNotification] = useState<string | null>(null);
+  const [wasAutoSubmitted, setWasAutoSubmitted] = useState(false);
 
   // MutationObserver + active polling state
   const [observerDetected, setObserverDetected] = useState(false);
@@ -147,17 +161,34 @@ export function LiveRelayLab({
 
       setOtpInputValue(code);
       setDispatchedEvents(recorded);
-      setToastMessage('HUJI OTP autofilled');
       setFallbackNotification(null);
 
+      if (!autoSubmit) {
+        const message = 'HUJI OTP autofilled — click Sign In to continue';
+        setToastMessage(message);
+        setWasAutoSubmitted(false);
+        appendEvent(
+          'DOM',
+          'content.js',
+          `Autofilled 6-digit code (${recorded.join(', ')}) — awaiting manual Sign In click`,
+          'success'
+        );
+        window.setTimeout(() => {
+          setToastMessage((current) => (current === message ? null : current));
+        }, 4500);
+        return;
+      }
+
+      const message = 'HUJI OTP autofilled — signing in...';
+      setToastMessage(message);
+      setWasAutoSubmitted(true);
       appendEvent(
         'DOM',
         'content.js',
-        `Autofilled 6-digit code (${recorded.join(', ')}) — clicking Sign In after 150ms`,
+        `Autofilled 6-digit code (${recorded.join(', ')}) — Experimental Auto-Submit clicking Sign In after 150ms`,
         'success'
       );
 
-      // Automatically locate and click the Sign In / Submit button after 150ms
       window.setTimeout(() => {
         const submitBtn = submitButtonRef.current;
         if (submitBtn && !submitBtn.disabled) {
@@ -166,10 +197,10 @@ export function LiveRelayLab({
       }, 150);
 
       window.setTimeout(() => {
-        setToastMessage((current) => (current === 'HUJI OTP autofilled' ? null : current));
+        setToastMessage((current) => (current === message ? null : current));
       }, 4200);
     },
-    [appendEvent, simulateMissingField]
+    [appendEvent, autoSubmit, simulateMissingField]
   );
 
   const pollOnce = useCallback(async () => {
@@ -296,14 +327,18 @@ export function LiveRelayLab({
       `Please use the following code: ${freshCode}, the code is valid for 2 minutes`
     );
     setSmsError(null);
+    setLastGuardVerdict(null);
   };
 
   const handleSendSimulatedSms = async () => {
     setSendingSms(true);
     setSmsError(null);
+    setLastGuardVerdict(null);
     setFallbackNotification(null);
 
     try {
+      const targetDomain =
+        portalApp === 'moodle' ? 'moodle.cs.huji.ac.il' : 'www.huji.ac.il';
       const response = await fetch('/api/otp', {
         method: 'POST',
         headers: {
@@ -313,6 +348,7 @@ export function LiveRelayLab({
         body: JSON.stringify({
           sender: senderId,
           message: smsText,
+          target_domain: targetDomain,
           simulateAgeSeconds: simulateExpired ? 135 : 0,
         }),
       });
@@ -322,11 +358,25 @@ export function LiveRelayLab({
         error?: string;
         matchedBy?: string;
         ttlSeconds?: number;
+        guard?: GuardSummary;
       };
 
+      if (payload.guard) {
+        setLastGuardVerdict(payload.guard);
+      }
+
       if (!response.ok) {
-        setSmsError(payload.error || 'Relay rejected the SMS payload.');
-        appendEvent('POST', '/api/otp', payload.error || 'SMS rejected by parser', 'error');
+        const message =
+          payload.guard?.reason || payload.error || 'Relay rejected the SMS payload.';
+        setSmsError(message);
+        appendEvent(
+          'POST',
+          '/api/otp',
+          payload.guard
+            ? `AI Security Guard blocked (${payload.guard.status}): ${payload.guard.reason}`
+            : message,
+          'error'
+        );
         return;
       }
 
@@ -341,7 +391,7 @@ export function LiveRelayLab({
         appendEvent(
           'POST',
           '/api/otp',
-          `Parsed 6-digit code (${payload.matchedBy} rule) and stored with 120s TTL`,
+          `Verified by ${payload.matchedBy === 'ai-guard' ? 'Gemini AI Guard' : payload.matchedBy || 'parser'} and stored with 120s TTL`,
           'success'
         );
       }
@@ -367,12 +417,14 @@ export function LiveRelayLab({
     setDispatchedEvents([]);
     setToastMessage(null);
     setFallbackNotification(null);
+    setWasAutoSubmitted(false);
   };
 
   const handleProceedTo2FA = () => {
     setOtpInputValue('');
     setDispatchedEvents([]);
     setFallbackNotification(null);
+    setWasAutoSubmitted(false);
     setPortalStep('otp');
   };
 
@@ -384,7 +436,9 @@ export function LiveRelayLab({
       appendEvent(
         'DOM',
         'HUJI SSO',
-        'Sign In button clicked automatically after 150ms — authentication complete',
+        wasAutoSubmitted
+          ? 'Sign In clicked via Experimental Auto-Submit (150ms) — authentication complete'
+          : 'User clicked Sign In (human-in-the-loop) — authentication complete',
         'success'
       );
     }
@@ -392,18 +446,17 @@ export function LiveRelayLab({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             Live Relay &amp; Autofill Lab
           </h1>
           <p className="mt-1 text-sm text-slate-600 max-w-2xl">
-            Test the real HTTP relay (<code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">POST /api/otp</code> &amp; one-time <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">GET /api/otp</code>) alongside a live <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">MutationObserver</code> watching a HUJI SSO login flow.
+            Test the real HTTP relay (<code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">POST /api/otp</code> protected by the Gemini AI Security Guard &amp; one-time <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">GET /api/otp</code>) alongside a live <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">MutationObserver</code> on HUJI SSO.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-slate-500">Extension Status</span>
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             role="switch"
@@ -416,6 +469,20 @@ export function LiveRelayLab({
             }`}
           >
             {extensionEnabled ? 'Autofill Active' : 'Autofill Paused'}
+          </button>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoSubmit}
+            onClick={() => onToggleAutoSubmit(!autoSubmit)}
+            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              autoSubmit
+                ? 'border-amber-300 bg-amber-50 text-amber-900'
+                : 'border-slate-200 bg-white text-slate-700'
+            }`}
+          >
+            {autoSubmit ? 'Auto-Submit: On (Experimental)' : 'Sign-In: Manual (Default)'}
           </button>
         </div>
       </div>
@@ -435,7 +502,7 @@ export function LiveRelayLab({
                   1. Phone Automation (iPhone / Android)
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Sends HTTPS POST to /api/otp with Bearer token
+                  Sends HTTPS POST to /api/otp with Bearer token &amp; AI Guard check
                 </p>
               </div>
             </div>
@@ -480,7 +547,7 @@ export function LiveRelayLab({
                 className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#8B1D2C] focus:outline-none focus:ring-2 focus:ring-[#8B1D2C]/20"
               />
               <p className="mt-1 text-xs text-slate-500">
-                Primary regex: <code className="text-[11px]">/Please use the following code:\s*(\d&#123;6&#125;)/i</code>
+                Analyzed by Gemini AI Security Guard before storing (blocks prompt injection &amp; phishing).
               </p>
             </div>
 
@@ -516,7 +583,32 @@ export function LiveRelayLab({
               </label>
             </div>
 
-            {smsError && (
+            {lastGuardVerdict && (
+              <div
+                role="status"
+                className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs ${
+                  lastGuardVerdict.status === 'valid'
+                    ? 'border-[#15803D]/30 bg-[#F0FDF4] text-[#166534]'
+                    : lastGuardVerdict.status === 'missing_info'
+                      ? 'border-amber-200 bg-amber-50 text-amber-900'
+                      : 'border-red-200 bg-red-50 text-red-900'
+                }`}
+              >
+                {lastGuardVerdict.status === 'valid' ? (
+                  <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                ) : (
+                  <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                )}
+                <div>
+                  <div className="font-semibold">
+                    AI Guard: {lastGuardVerdict.status} ({Math.round(lastGuardVerdict.confidence * 100)}%)
+                  </div>
+                  <div className="mt-0.5">{lastGuardVerdict.reason}</div>
+                </div>
+              </div>
+            )}
+
+            {smsError && !lastGuardVerdict && (
               <div
                 role="alert"
                 className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-800"
@@ -535,7 +627,7 @@ export function LiveRelayLab({
               className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#8B1D2C] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#731623] disabled:opacity-60 transition-colors"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
-              {sendingSms ? 'Forwarding SMS...' : 'Send HUJI-OTP SMS to Relay'}
+              {sendingSms ? 'Analyzing & Forwarding...' : 'Send HUJI-OTP SMS to Relay'}
             </button>
           </div>
         </section>
@@ -577,7 +669,7 @@ export function LiveRelayLab({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                מידע אישי
+                Personal Info
               </button>
             </div>
           </div>
@@ -593,7 +685,7 @@ export function LiveRelayLab({
                   <p className="text-xs text-slate-500 mt-0.5">
                     {portalApp === 'moodle'
                       ? 'HUJI Moodle Academic Portal · *.huji.ac.il'
-                      : 'Personal Information (מידע אישי) · *.huji.ac.il'}
+                      : 'HUJI Personal Information Portal · *.huji.ac.il'}
                   </p>
                 </div>
 
@@ -620,7 +712,7 @@ export function LiveRelayLab({
                   <div className="space-y-3">
                     <div>
                       <label htmlFor="huji-id" className="block text-xs font-semibold text-slate-700">
-                        Teudat Zehut / HUJI Username
+                        HUJI Username
                       </label>
                       <input
                         id="huji-id"
@@ -644,8 +736,18 @@ export function LiveRelayLab({
               {portalStep === 'otp' && (
                 <form onSubmit={handleSubmitOtpForm} className="mt-6 max-w-md space-y-4">
                   <p className="text-sm text-slate-700">
-                    Waiting for the 6-digit SMS code from <strong>HUJI-OTP</strong>. Once autofilled, the extension automatically clicks{' '}
-                    <strong>Sign In</strong> after 150ms.
+                    Waiting for the 6-digit SMS code from <strong>HUJI-OTP</strong>.{' '}
+                    {autoSubmit ? (
+                      <>
+                        Experimental Auto-Submit is ON — the extension will click{' '}
+                        <strong>Sign In</strong> after 150ms.
+                      </>
+                    ) : (
+                      <>
+                        Human-in-the-loop mode is active — the extension autofills your code and
+                        lets you click <strong>Sign In</strong> manually.
+                      </>
+                    )}
                   </p>
 
                   {!simulateMissingField ? (
@@ -671,7 +773,10 @@ export function LiveRelayLab({
                       />
                       {dispatchedEvents.length > 0 && (
                         <p className="mt-1.5 text-xs text-[#15803D] font-medium">
-                          Dispatched DOM events: {dispatchedEvents.join(', ')} · Auto-clicking Sign In (150ms)
+                          Dispatched DOM events: {dispatchedEvents.join(', ')} ·{' '}
+                          {autoSubmit
+                            ? 'Experimental Auto-Submit triggered (150ms)'
+                            : 'Ready — click Sign In to continue'}
                         </p>
                       )}
                     </div>
@@ -723,7 +828,11 @@ export function LiveRelayLab({
                         Authenticated to HUJI Portal
                       </h3>
                       <p className="mt-1 text-xs text-slate-700">
-                        Code <code className="font-mono font-semibold">{otpInputValue}</code> was autofilled and submitted automatically after 150ms. The relay copy was already purged on first read.
+                        Code <code className="font-mono font-semibold">{otpInputValue}</code> was autofilled and{' '}
+                        {wasAutoSubmitted
+                          ? 'submitted via Experimental Auto-Submit.'
+                          : 'confirmed by your manual Sign In click.'}{' '}
+                        The relay copy was already purged on first read.
                       </p>
                     </div>
                   </div>
@@ -781,7 +890,7 @@ export function LiveRelayLab({
         {events.length === 0 ? (
           <div className="px-6 py-8 text-center text-sm text-slate-500">
             Click <strong>Proceed to 2FA Verification</strong> and then{' '}
-            <strong>Send HUJI-OTP SMS to Relay</strong> to observe the full zero-persistence exchange.
+            <strong>Send HUJI-OTP SMS to Relay</strong> to observe the full AI-guarded exchange.
           </div>
         ) : (
           <div className="overflow-x-auto">
